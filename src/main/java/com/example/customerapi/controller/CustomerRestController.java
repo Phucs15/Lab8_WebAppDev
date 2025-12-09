@@ -2,9 +2,14 @@ package com.example.customerapi.controller;
 
 import com.example.customerapi.dto.CustomerRequestDTO;
 import com.example.customerapi.dto.CustomerResponseDTO;
+import com.example.customerapi.dto.CustomerUpdateDTO;
 import com.example.customerapi.service.CustomerService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -27,9 +32,27 @@ public class CustomerRestController {
 
     // GET all customers
     @GetMapping
-    public ResponseEntity<List<CustomerResponseDTO>> getAllCustomers() {
-        List<CustomerResponseDTO> customers = customerService.getAllCustomers();
-        return ResponseEntity.ok(customers);
+    public ResponseEntity<Map<String, Object>> getAllCustomers(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "id") String sortBy,
+            @RequestParam(defaultValue = "asc") String sortDir) {
+
+        Sort sort = sortDir.equalsIgnoreCase("desc")
+                ? Sort.by(sortBy).descending()
+                : Sort.by(sortBy).ascending();
+
+        Pageable pageable = PageRequest.of(page, size, sort);
+
+        Page<CustomerResponseDTO> pageResult = customerService.getAllCustomers(pageable);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("customers", pageResult.getContent());
+        response.put("currentPage", pageResult.getNumber());
+        response.put("totalItems", pageResult.getTotalElements());
+        response.put("totalPages", pageResult.getTotalPages());
+
+        return ResponseEntity.ok(response);
     }
 
     // GET customer by ID
@@ -76,5 +99,23 @@ public class CustomerRestController {
     public ResponseEntity<List<CustomerResponseDTO>> getCustomersByStatus(@PathVariable String status) {
         List<CustomerResponseDTO> customers = customerService.getCustomersByStatus(status);
         return ResponseEntity.ok(customers);
+    }
+
+    @PatchMapping("/{id}")
+    public ResponseEntity<CustomerResponseDTO> partialUpdateCustomer(
+            @PathVariable Long id,
+            @RequestBody CustomerUpdateDTO updateDTO) {
+        CustomerResponseDTO updatedCustomer = customerService.partialUpdateCustomer(id, updateDTO);
+        return ResponseEntity.ok(updatedCustomer);
+    }
+
+    @GetMapping("/advanced-search")
+    public ResponseEntity<List<CustomerResponseDTO>> advancedSearch(
+            @RequestParam(required = false) String name,
+            @RequestParam(required = false) String email,
+            @RequestParam(required = false) String status) {
+
+        List<CustomerResponseDTO> result = customerService.advancedSearch(name, email, status);
+        return ResponseEntity.ok(result);
     }
 }

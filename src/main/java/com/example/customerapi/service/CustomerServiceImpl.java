@@ -2,11 +2,15 @@ package com.example.customerapi.service;
 
 import com.example.customerapi.dto.CustomerRequestDTO;
 import com.example.customerapi.dto.CustomerResponseDTO;
+import com.example.customerapi.dto.CustomerUpdateDTO;
 import com.example.customerapi.entity.Customer;
+import com.example.customerapi.entity.CustomerStatus;
 import com.example.customerapi.exception.DuplicateResourceException;
 import com.example.customerapi.exception.ResourceNotFoundException;
 import com.example.customerapi.repository.CustomerRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,11 +29,10 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
-    public List<CustomerResponseDTO> getAllCustomers() {
-        return customerRepository.findAll()
-                .stream()
-                .map(this::convertToResponseDTO)
-                .collect(Collectors.toList());
+    public Page<CustomerResponseDTO> getAllCustomers(Pageable pageable) {
+        // Sử dụng phương thức findAll(Pageable) có sẵn của JPA
+        return customerRepository.findAll(pageable)
+                .map(this::convertToResponseDTO);
     }
 
     @Override
@@ -101,14 +104,15 @@ public class CustomerServiceImpl implements CustomerService {
 
     @Override
     public List<CustomerResponseDTO> getCustomersByStatus(String status) {
-        return customerRepository.findByStatus(status)
-                .stream()
-                .map(this::convertToResponseDTO)
-                .collect(Collectors.toList());
+            CustomerStatus statusEnum = CustomerStatus.valueOf(status.toUpperCase());
+
+            return customerRepository.findByStatus(statusEnum)
+                    .stream()
+                    .map(this::convertToResponseDTO)
+                    .collect(Collectors.toList());
     }
 
     // Helper Methods for DTO Conversion
-
     private CustomerResponseDTO convertToResponseDTO(Customer customer) {
         CustomerResponseDTO dto = new CustomerResponseDTO();
         dto.setId(customer.getId());
@@ -130,5 +134,51 @@ public class CustomerServiceImpl implements CustomerService {
         customer.setPhone(dto.getPhone());
         customer.setAddress(dto.getAddress());
         return customer;
+    }
+
+    @Override
+    public CustomerResponseDTO partialUpdateCustomer(Long id, CustomerUpdateDTO updateDTO) {
+        Customer existingCustomer = customerRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Customer not found with id: " + id));
+
+        if (updateDTO.getFullName() != null) {
+            existingCustomer.setFullName(updateDTO.getFullName());
+        }
+
+        if (updateDTO.getEmail() != null) {
+            if (!existingCustomer.getEmail().equals(updateDTO.getEmail())
+                    && customerRepository.existsByEmail(updateDTO.getEmail())) {
+                throw new DuplicateResourceException("Email already exists: " + updateDTO.getEmail());
+            }
+            existingCustomer.setEmail(updateDTO.getEmail());
+        }
+
+        if (updateDTO.getPhone() != null) {
+            existingCustomer.setPhone(updateDTO.getPhone());
+        }
+
+        if (updateDTO.getAddress() != null) {
+            existingCustomer.setAddress(updateDTO.getAddress());
+        }
+
+        Customer savedCustomer = customerRepository.save(existingCustomer);
+        return convertToResponseDTO(savedCustomer);
+    }
+
+    @Override
+    public List<CustomerResponseDTO> advancedSearch(String name, String email, String status) {
+        CustomerStatus statusEnum = null;
+        if (status != null && !status.isEmpty()) {
+            try {
+                statusEnum = CustomerStatus.valueOf(status.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                statusEnum = null;
+            }
+        }
+
+        return customerRepository.advancedSearch(name, email, statusEnum)
+                .stream()
+                .map(this::convertToResponseDTO)
+                .collect(Collectors.toList());
     }
 }
